@@ -1,0 +1,10 @@
+# Stable Giskard OSS line verified on 2026-08-11.
+giskard[llm]==2.19.2
+openai>=1.66.0,<3
+pandas>=2.0,<3
+python-dotenv>=1.0,<2
+pydantic>=2.7,<3
+jsonschema>=4.22,<5
+pytest>=8.2,<9
+pytest-cov>=5,<7
+

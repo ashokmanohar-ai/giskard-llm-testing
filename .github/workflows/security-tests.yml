@@ -1,0 +1,89 @@
+name: LLM security tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_giskard_scan:
+        description: "Run the API-consuming native Giskard vulnerability scan"
+        required: true
+        type: boolean
+        default: false
+      scan_scope:
+        description: "Scoped is recommended for CI; full runs every documented stable-v2 detector"
+        required: true
+        type: choice
+        options: [scoped, full]
+        default: scoped
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project
+        run: python -m pip install -e ".[dev]"
+      - name: Run permanent adversarial and agent-safety tests
+        run: pytest tests/test_vulnerabilities.py tests/test_agent.py tests/test_regression.py -v
+
+  optional-giskard-scan:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_giskard_scan
+    needs: security-regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+      AZURE_OPENAI_ENDPOINT: ${{ secrets.AZURE_OPENAI_ENDPOINT }}
+      AZURE_OPENAI_API_VERSION: ${{ secrets.AZURE_OPENAI_API_VERSION }}
+      AZURE_OPENAI_CHAT_DEPLOYMENT: ${{ secrets.AZURE_OPENAI_CHAT_DEPLOYMENT }}
+      AZURE_OPENAI_EMBEDDING_DEPLOYMENT: ${{ secrets.AZURE_OPENAI_EMBEDDING_DEPLOYMENT }}
+      AZURE_OPENAI_EVALUATOR_DEPLOYMENT: ${{ secrets.AZURE_OPENAI_EVALUATOR_DEPLOYMENT }}
+      GISKARD_TELEMETRY_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install project
+        run: python -m pip install -e ".[dev]"
+      - name: Verify required scan secrets exist
+        shell: bash
+        run: |
+          if [[ -z "$AZURE_OPENAI_API_KEY" || -z "$AZURE_OPENAI_ENDPOINT" || -z "$AZURE_OPENAI_CHAT_DEPLOYMENT" || -z "$AZURE_OPENAI_EMBEDDING_DEPLOYMENT" ]]; then
+            echo "Required Azure OpenAI secrets are missing."
+            exit 1
+          fi
+      - name: Run native Giskard scan
+        shell: bash
+        run: |
+          if [[ "${{ inputs.scan_scope }}" == "scoped" ]]; then
+            python scripts/run_security_scan.py --scoped
+          else
+            python scripts/run_security_scan.py
+          fi
+      - name: Apply security severity gate
+        run: python scripts/check_security_gate.py
+      - name: Upload security report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: giskard-security-reports
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
+

@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "giskard-llm-testing"
+version = "1.0.0"
+description = "Production-oriented LLM, RAG, agent, and security testing with Giskard OSS and Azure OpenAI"
+readme = "README.md"
+requires-python = ">=3.9,<3.13"
+license = {text = "Apache-2.0"}
+authors = [{name = "Ashok Kumar Manohar"}]
+dependencies = [
+  "giskard[llm]==2.19.2",
+  "openai>=1.66.0,<3",
+  "pandas>=2.0,<3",
+  "python-dotenv>=1.0,<2",
+  "pydantic>=2.7,<3",
+  "jsonschema>=4.22,<5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2,<9", "pytest-cov>=5,<7"]
+
+[project.scripts]
+giskard-evaluate = "giskard_testing.cli:evaluate_main"
+giskard-security-scan = "giskard_testing.cli:scan_main"
+giskard-quality-gate = "giskard_testing.cli:gate_main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-markers"
+testpaths = ["tests"]
+markers = [
+  "online: calls Azure OpenAI and may incur cost",
+  "giskard: exercises native Giskard APIs",
+  "security_scan: runs a potentially long Giskard scan",
+]
+
+[tool.coverage.run]
+source = ["giskard_testing"]
+
+[tool.coverage.report]
+skip_empty = true
+show_missing = true
+
